@@ -1,4 +1,4 @@
-// Panti Janda — business handler for the Sites "app" Function.
+﻿// Panti Janda — business handler for the Sites "app" Function.
 // Every data path goes through this router; the browser never talks to the database directly.
 
 const enc = new TextEncoder();
@@ -221,6 +221,18 @@ async function sha256Hex(value) {
 async function sha1Hex(value) {
   const digest = await crypto.subtle.digest("SHA-1", enc.encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmacSha256(key, data) {
+  const enc2 = new TextEncoder();
+  const keyData = typeof key === "string" ? enc2.encode(key) : key;
+  const msgData = typeof data === "string" ? enc2.encode(data) : data;
+  const cryptoKey = await crypto.subtle.importKey("raw", keyData, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
+  return new Uint8Array(sig);
+}
+async function hmacSha256Hex(key, data) {
+  const bytes = await hmacSha256(key, data);
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function pbkdf2(password, salt, iterations) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -6316,7 +6328,8 @@ async function esportSponsorsSave(ctx) {
     }
   }
   const keepIds = saved.map((row) => row.id);
-  for (const row of (previous ?? []).filter((entry) => !keepIds.includes(entry.id))) {
+  const stale = (previous ?? []).filter((row) => !keepIds.includes(row.id));
+  for (const row of stale) {
     const { error } = await ctx.supabase.from("esport_sponsors").delete().eq("id", row.id).eq("tournament_id", id);
     if (error) return fail(500, "server_error");
   }
@@ -13748,16 +13761,16 @@ const APP_SETTINGS = {
   },
   storage: {
     enabled: true,
-    provider: "cloudinary",
+    provider: "minio",
     s3: {
-      region: "ap-southeast-1",
-      endpoint: "",
-      accessKeyId: "",
-      secretAccessKey: "",
-      publicBucket: "panti-janda-public",
-      privateBucket: "panti-janda-private",
-      cdnUrl: "",
-      maxFileSizeMB: 10,
+      region: "us-east-1",
+      endpoint: "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech",
+      accessKeyId: "pj_webapp",
+      secretAccessKey: "pjWbSecret2026_x87a9b2c",
+      publicBucket: "pj-public",
+      privateBucket: "pj-private",
+      cdnUrl: "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech/pj-public",
+      maxFileSizeMB: 25,
       allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm", "application/pdf"],
     },
     cloudinary: {
@@ -15282,41 +15295,23 @@ async function mediaRead(ctx, accountId = null) {
   for (const comment of comments ?? []) {
     const author = names.get(comment.account_id);
     const list = commentsByPost.get(comment.post_id) ?? [];
-    list.push({
-      id: comment.id,
-      postId: comment.post_id,
-      accountId: comment.account_id,
-      authorName: author?.nickname ?? author?.displayName ?? "Pengguna",
-      authorPhoto: author?.photoData ?? null,
-      body: comment.body,
-      createdAt: comment.created_at,
-    });
+    list.push({ id: comment.id, postId: comment.post_id, accountId: comment.account_id,
+      authorName: author?.nickname ?? author?.displayName ?? "Pengguna", authorPhoto: author?.photoData ?? null,
+      body: comment.body, createdAt: comment.created_at });
     commentsByPost.set(comment.post_id, list);
   }
   return ok({ items: posts.map((post) => {
     const author = names.get(post.account_id);
-    return {
-      id: post.id,
-      accountId: post.account_id,
-      authorName: author?.nickname ?? author?.displayName ?? "Pengguna",
-      authorPhoto: author?.photoData ?? null,
+    return { id: post.id, accountId: post.account_id,
+      authorName: author?.nickname ?? author?.displayName ?? "Pengguna", authorPhoto: author?.photoData ?? null,
       authorProfileId: author?.profileId ?? null,
-      authorTier: author?.tier ?? "wonder_woman",
-      type: post.type,
-      mediaUrl: post.media_url,
-      caption: post.caption,
+      authorTier: author?.tier ?? "wonder_woman", type: post.type, mediaUrl: post.media_url, caption: post.caption,
       likes: (likes ?? []).filter((like) => like.post_id === post.id).map((like) => like.account_id),
-      comments: commentsByPost.get(post.id) ?? [],
-      shares: post.share_count ?? 0,
-      duration: post.duration,
-      createdAt: post.created_at,
-    };
+      comments: commentsByPost.get(post.id) ?? [], shares: post.share_count ?? 0, duration: post.duration, createdAt: post.created_at };
   }) });
 }
 
-async function mediaFeed(ctx) {
-  return await mediaRead(ctx);
-}
+async function mediaFeed(ctx) { return await mediaRead(ctx); }
 
 async function mediaUserPosts(ctx) {
   const accountId = text(ctx.body.accountId, 60);
@@ -15339,34 +15334,18 @@ async function mediaCreate(ctx) {
   }
   const mediaUrl = rawUrl;
   if (type === "video" && (!Number.isInteger(duration) || duration < 1 || duration > 6)) return fail(400, "video_too_long");
+  if (type === "video" && (!Number.isInteger(duration) || duration < 1 || duration > 6)) return fail(400, "video_too_long");
   const { data: post, error } = await ctx.supabase.from("media_posts").insert({
-    id: crypto.randomUUID(),
-    account_id: auth.account.id,
-    type,
-    media_url: mediaUrl,
-    caption,
-    duration: type === "video" ? duration : null,
-    share_count: 0,
-    created_at: now(),
+    id: crypto.randomUUID(), account_id: auth.account.id, type, media_url: mediaUrl, caption,
+    duration: type === "video" ? duration : null, share_count: 0, created_at: now(),
   }).select("*").single();
   if (error || !post) return fail(500, "server_error");
   const names = await namesFor(ctx.supabase, [auth.account.id]);
   const author = names.get(auth.account.id);
-  return ok({ post: {
-    id: post.id,
-    accountId: post.account_id,
-    authorName: author?.nickname ?? author?.displayName ?? "Pengguna",
-    authorPhoto: author?.photoData ?? null,
-    authorTier: author?.tier ?? "wonder_woman",
-    type: post.type,
-    mediaUrl: post.media_url,
-    caption: post.caption,
-    likes: [],
-    comments: [],
-    shares: post.share_count ?? 0,
-    duration: post.duration,
-    createdAt: post.created_at,
-  } });
+  return ok({ post: { id: post.id, accountId: post.account_id,
+    authorName: author?.nickname ?? author?.displayName ?? "Pengguna", authorPhoto: author?.photoData ?? null,
+    authorTier: author?.tier ?? "wonder_woman", type: post.type, mediaUrl: post.media_url, caption: post.caption,
+    likes: [], comments: [], shares: post.share_count ?? 0, duration: post.duration, createdAt: post.created_at } });
 }
 
 async function mediaLike(ctx) {
@@ -15377,12 +15356,13 @@ async function mediaLike(ctx) {
   const { data: post } = await ctx.supabase.from("media_posts").select("id,account_id").eq("id", postId).maybeSingle();
   if (!post) return fail(404, "not_found");
   const { data: existing } = await ctx.supabase.from("media_post_likes").select("id").eq("post_id", postId).eq("account_id", auth.account.id).maybeSingle();
-  if (existing) {
-    await ctx.supabase.from("media_post_likes").delete().eq("id", existing.id);
-  } else {
+  if (existing) await ctx.supabase.from("media_post_likes").delete().eq("id", existing.id);
+  else {
     const { error } = await ctx.supabase.from("media_post_likes").insert({ id: crypto.randomUUID(), post_id: postId, account_id: auth.account.id, created_at: now() });
     if (error) return fail(error.code === "23505" ? 409 : 404, error.code === "23505" ? "already_liked" : "not_found");
-    if (post.account_id !== auth.account.id) await notify(ctx.supabase, post.account_id, "media_like", auth.account.id, "Postingan Anda mendapat like baru", `#/feed?post=${postId}`);
+    if (post.account_id !== auth.account.id) {
+      await notify(ctx.supabase, post.account_id, "media_like", auth.account.id, "Postingan Anda mendapat like baru", `#/feed?post=${postId}`);
+    }
   }
   const { data: rows, error } = await ctx.supabase.from("media_post_likes").select("account_id").eq("post_id", postId);
   if (error) return fail(500, "server_error");
@@ -15411,8 +15391,8 @@ async function mediaComment(ctx) {
 
 async function mediaShare(ctx) {
   const auth = await actor(ctx, 1);
-  if (auth.error) return auth.error;
   const postId = text(ctx.body.postId, 60);
+  if (auth.error) return auth.error;
   if (!postId) return fail(400, "invalid_input");
   const { data: post } = await ctx.supabase.from("media_posts").select("id,share_count").eq("id", postId).maybeSingle();
   if (!post) return fail(404, "not_found");
@@ -15490,6 +15470,82 @@ async function storagePresignedUpload(ctx) {
         public_id: publicId,
         upload_preset: uploadPreset,
       },
+    });
+  }
+
+  // MinIO provider (S3-compatible, self-hosted VPS)
+  if (storage.provider === "minio") {
+    const minioEndpoint = ctx.env("MINIO_ENDPOINT") || storage.s3?.endpoint || "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech";
+    const accessKey = ctx.env("MINIO_ACCESS_KEY") || storage.s3?.accessKeyId || "pj_webapp";
+    const secretKey = ctx.env("MINIO_SECRET_KEY") || storage.s3?.secretAccessKey || "pjWbSecret2026_x87a9b2c";
+    const publicBucket = ctx.env("MINIO_PUBLIC_BUCKET") || storage.s3?.publicBucket || "pj-public";
+    const privateBucket = ctx.env("MINIO_PRIVATE_BUCKET") || storage.s3?.privateBucket || "pj-private";
+    const cdnUrl = ctx.env("MINIO_CDN_URL") || storage.s3?.cdnUrl || "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech/pj-public";
+    const region = ctx.env("MINIO_REGION") || storage.s3?.region || "us-east-1";
+    const bucket = bucketType === "public" ? publicBucket : privateBucket;
+    const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const key = `${auth.account.id}/${Date.now()}_${cleanName}`;
+
+    // Generate AWS Signature V4 presigned PUT URL
+    const expiry = storage.security?.presignedUrlExpirySeconds || 300;
+    const now = new Date();
+    const dateStr = now.toISOString().replace(/[:\-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+    const dateShort = dateStr.slice(0, 8);
+    const endpoint = minioEndpoint.replace(/\/$/, "");
+    const host = new URL(endpoint).host;
+    const canonicalUri = `/${bucket}/${key}`;
+    const credential = `${accessKey}/${dateShort}/${region}/s3/aws4_request`;
+    const queryParams = [
+      "X-Amz-Algorithm=AWS4-HMAC-SHA256",
+      "X-Amz-Credential=" + encodeURIComponent(credential),
+      "X-Amz-Date=" + dateStr,
+      "X-Amz-Expires=" + expiry,
+      "X-Amz-SignedHeaders=content-type%3Bhost",
+    ].join("&");
+
+    const canonicalRequest = [
+      "PUT",
+      canonicalUri,
+      queryParams,
+      `content-type:${mimeType}`,
+      `host:${host}`,
+      "",
+      "content-type;host",
+      "UNSIGNED-PAYLOAD"
+    ].join("\n");
+
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      dateStr,
+      `${dateShort}/${region}/s3/aws4_request`,
+      await sha256Hex(canonicalRequest)
+    ].join("\n");
+
+    const signingKey = await hmacSha256(
+      await hmacSha256(
+        await hmacSha256(
+          await hmacSha256("AWS4" + secretKey, dateShort),
+          region
+        ),
+        "s3"
+      ),
+      "aws4_request"
+    );
+
+    const signature = await hmacSha256Hex(signingKey, stringToSign);
+    const presignedUrl = `${endpoint}${canonicalUri}?${queryParams}&X-Amz-Signature=${signature}`;
+    const publicUrl = bucketType === "public"
+      ? (cdnUrl ? `${cdnUrl}/${key}` : `${endpoint}/${bucket}/${key}`)
+      : null;
+
+    return ok({
+      provider: "minio",
+      presignedUrl,
+      publicUrl,
+      key,
+      bucket,
+      method: "PUT",
+      headers: { "Content-Type": mimeType }
     });
   }
 

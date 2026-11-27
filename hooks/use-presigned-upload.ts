@@ -66,7 +66,8 @@ export function usePresignedUpload() {
         mimeType: mime,
         magicBytes,
       };
-      const result = mime.startsWith("image/")
+      const isPublicMedia = mime.startsWith("image/") || mime.startsWith("video/");
+      const result = isPublicMedia
         ? await api<{ valid: boolean }>("storage.validateFile", payload)
         : await chatStorageApi<{ valid: boolean }>("chatStorage.validate", payload);
       return { valid: result.valid, mime, size: file.size };
