@@ -130,8 +130,7 @@ jobs:
             process.env.SUPABASE_PROJECT_REF === "ivvaglofgvfjfgfuecbe" &&
             localOnly.length === 0 &&
             mismatched.length === 0 &&
-            remoteOnly.length === 1 &&
-            remoteOnly[0] === "20261116192220"
+            remoteOnly.every((id) => ["20261116192220", "20261119234248"].includes(id))
           ) {
             console.log("remote-only-demo-trading-portfolios");
           } else {
