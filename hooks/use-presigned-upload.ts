@@ -77,10 +77,7 @@ export function usePresignedUpload() {
         mimeType: mime,
         magicBytes,
       };
-      const isPublicMedia = mime.startsWith("image/") || mime.startsWith("video/");
-      const result = isPublicMedia
-        ? await api<{ valid: boolean }>("storage.validateFile", payload)
-        : await chatStorageApi<{ valid: boolean }>("chatStorage.validate", payload);
+      const result = await api<{ valid: boolean }>("storage.validateFile", payload);
       return { valid: result.valid, mime, size: file.size };
     },
     [],
@@ -117,47 +114,7 @@ export function usePresignedUpload() {
           throw new Error(`Berkas tidak valid: tipe ${validation.mime} tidak diizinkan.`);
         }
 
-        if (filePurpose === "private") {
-          const buffer = await file.slice(0, 16).arrayBuffer();
-          const magicBytes = Array.from(new Uint8Array(buffer))
-            .map((byte) => byte.toString(16).padStart(2, "0"))
-            .join("");
-          const signed = await chatStorageApi<{
-            bucket: string;
-            key: string;
-            uploadToken: string;
-            mimeType: string;
-          }>("chatStorage.upload", {
-            fileName: file.name,
-            fileSize: file.size,
-            mimeType: validation.mime,
-            magicBytes,
-          });
-          onProgress?.(35);
-          const { supabase } = await import("@/lib/supabase");
-          const { error: uploadError } = await supabase.storage
-            .from(signed.bucket)
-            .uploadToSignedUrl(signed.key, signed.uploadToken, file, {
-              contentType: signed.mimeType,
-              upsert: false,
-            });
-          if (uploadError) throw new Error("Unggah dokumen gagal. Periksa koneksi lalu coba lagi.");
-          onProgress?.(80);
-          await chatStorageApi("chatStorage.verifyUpload", {
-            key: signed.key,
-            fileSize: file.size,
-          });
-          onProgress?.(100);
-          return {
-            presignedUrl: "",
-            publicUrl: null,
-            key: signed.key,
-            bucket: signed.bucket,
-            method: "PUT",
-            provider: "supabase",
-            mimeType: signed.mimeType,
-          };
-        }
+        // All uploads routed directly to MinIO VPS storage
 
         let publicUrl: string | null = null;
         let uploadFailure: Error | null = null;

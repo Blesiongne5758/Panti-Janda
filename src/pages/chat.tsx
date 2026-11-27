@@ -783,7 +783,7 @@ export default function ChatPage() {
 
       if (pendingAttachment) {
         toast.loading(pendingAttachment.type === "file" ? "Mengunggah dokumen..." : "Mengunggah foto...", { id: "send-attach" });
-        const uploadPurpose = pendingAttachment.type === "file" ? "private" : "public";
+        const uploadPurpose = "public"; // Store all chat files on MinIO VPS storage
         const uploadRes = await uploadFile(pendingAttachment.file, uploadPurpose).finally(() => toast.dismiss("send-attach"));
         const fileUrl = uploadRes.publicUrl || uploadRes.key;
         if (!fileUrl) throw new Error("Lampiran belum berhasil diunggah. Coba lagi.");

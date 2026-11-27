@@ -13771,7 +13771,21 @@ const APP_SETTINGS = {
       privateBucket: "pj-private",
       cdnUrl: "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech/pj-public",
       maxFileSizeMB: 25,
-      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm", "application/pdf"],
+      allowedMimeTypes: [
+        "image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml",
+        "video/mp4", "video/quicktime", "video/webm",
+        "audio/mpeg", "audio/mp3", "audio/wav", "audio/ogg", "audio/webm",
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/plain", "text/csv",
+        "application/zip", "application/x-zip-compressed", "application/vnd.rar", "application/x-rar-compressed",
+        "application/octet-stream"
+      ],
     },
     cloudinary: {
       cloudName: CLOUDINARY_DEFAULT_CLOUD_NAME,
@@ -15516,9 +15530,7 @@ async function storagePresignedUpload(ctx) {
 
     const endpoint = minioEndpoint.replace(/\/$/, "");
     const presignedUrl = `${endpoint}/${bucket}`;
-    const publicUrl = bucketType === "public"
-      ? (cdnUrl ? `${cdnUrl}/${key}` : `${endpoint}/${bucket}/${key}`)
-      : null;
+    const publicUrl = cdnUrl ? `${cdnUrl}/${key}` : `${endpoint}/${bucket}/${key}`;
 
     return ok({
       provider: "minio",
@@ -15623,12 +15635,35 @@ function validateMagicBytes(mimeType, magicBytes) {
   if (mimeType === "video/webm") {
     return bytes.startsWith("1a45dfa3") || bytes.includes("webm") || bytes.length < 8;
   }
+  if (mimeType.startsWith("audio/") || mimeType === "text/plain" || mimeType === "text/csv" || mimeType === "application/octet-stream") {
+    return true;
+  }
+  if (mimeType === "application/pdf") {
+    return bytes.startsWith("25504446") || bytes.length < 8;
+  }
+  if (
+    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+    mimeType === "application/zip" || mimeType === "application/x-zip-compressed"
+  ) {
+    return bytes.startsWith("504b") || bytes.length < 8;
+  }
+  if (
+    mimeType === "application/msword" ||
+    mimeType === "application/vnd.ms-excel" ||
+    mimeType === "application/vnd.ms-powerpoint"
+  ) {
+    return bytes.startsWith("d0cf11e0") || bytes.length < 8;
+  }
+  if (mimeType === "application/vnd.rar" || mimeType === "application/x-rar-compressed") {
+    return bytes.startsWith("52617221") || bytes.length < 8;
+  }
   const signatures = {
     "image/jpeg": ["ffd8ff"],
     "image/png": ["89504e47"],
     "image/webp": ["52494646"],
     "image/gif": ["47494638"],
-    "application/pdf": ["25504446"],
   };
   const expected = signatures[mimeType];
   if (!expected) return true;
