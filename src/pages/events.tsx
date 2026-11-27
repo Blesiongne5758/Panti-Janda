@@ -77,16 +77,6 @@ export default function EventsPage() {
         <SectionHeading
           title="Event komunitas"
           description="Event umum, anggota, dan undangan — kelola rencana, anggaran, dan tiket lewat wizard 6 langkah."
-          action={
-            rank >= 2 ? (
-              <Button asChild size="sm">
-                <Link to="/event/baru">
-                  <Plus className="size-4" aria-hidden />
-                  Buat event
-                </Link>
-              </Button>
-            ) : null
-          }
         />
       </PageBanner>
 

@@ -6,6 +6,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   Bot,
+  CalendarDays,
   Coins,
   Crown,
   FileUp,
@@ -16,6 +17,7 @@ import {
   Loader2,
   MessageCircle,
   Pencil,
+  Plus,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -912,16 +914,49 @@ export default function DashboardPage() {
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 font-display text-lg">
             <BriefcaseBusiness className="size-5 text-primary" aria-hidden />
-            Lowongan kerja
+            Lowongan & Penempatan Kerja
           </CardTitle>
-          <CardDescription>Publikasikan peluang kerja dan temukan kandidat dari komunitas.</CardDescription>
+          <CardDescription>
+            Publikasikan peluang kerja, program penempatan karir, dan temukan kandidat dari komunitas.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-2">
           <Button asChild size="sm">
-            <Link to="/lowongan/baru">Buat lowongan</Link>
+            <Link to="/lowongan/baru">
+              <Plus className="size-4" aria-hidden />
+              Buat lowongan / penempatan
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/lowongan">Lihat lowongan & penempatan</Link>
           </Button>
         </CardContent>
       </Card>
+
+      {rank >= 2 ? (
+        <Card className="border-primary/20 bg-primary/[0.03]">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 font-display text-lg">
+              <CalendarDays className="size-5 text-primary" aria-hidden />
+              Event Komunitas
+            </CardTitle>
+            <CardDescription>
+              Buat dan kelola event komunitas baru melalui wizard 6 langkah.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link to="/event/baru">
+                <Plus className="size-4" aria-hidden />
+                Buat event
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/event">Lihat daftar event</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {rank >= 2 ? <DashboardCalendar /> : null}
 

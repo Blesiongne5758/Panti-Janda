@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect, useRef, type ReactNode } from "react";
 import { getAccountRank } from "@/lib/constants";
-import { Archive, Bell, BriefcaseBusiness, Crown, HandHeart, Heart, LayoutDashboard, LogOut, Menu, MessageSquare, Package, PackageCheck, Settings, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { Archive, Bell, BriefcaseBusiness, Crown, HandHeart, Heart, LayoutDashboard, LogOut, Menu, MessageSquare, Package, PackageCheck, Settings, ShieldCheck, ShoppingBag, UserRound, X } from "lucide-react";
 import { Link, useRoute } from "@/lib/router";
 import { useAuth } from "@/lib/session";
 import { api } from "@/lib/api";
@@ -118,74 +118,91 @@ function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-border bg-card shadow-lg">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-            <span className="text-sm font-semibold">{t("nav.notifications")}</span>
-            {unread > 0 && (
-              <button
-                type="button"
-                onClick={() => void markAllRead()}
-                className="text-xs text-primary hover:underline"
-              >
-                {t("nav.markAllRead")}
-              </button>
-            )}
-          </div>
-          <div className="max-h-80 overflow-y-auto">
-            {items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                {t("nav.noNotifications")}
-              </div>
-            ) : (
-              items.map((n) => (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-background/60 backdrop-blur-xs sm:hidden"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="fixed inset-x-4 top-20 z-50 mx-auto max-w-sm rounded-2xl border border-border bg-card shadow-2xl sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-w-none sm:rounded-xl sm:shadow-lg">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <span className="text-sm font-semibold">{t("nav.notifications")}</span>
+              <div className="flex items-center gap-2">
+                {unread > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void markAllRead()}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    {t("nav.markAllRead")}
+                  </button>
+                )}
                 <button
-                  key={n.id}
                   type="button"
-                  onClick={() => {
-                    if (!n.read) void markOneRead(n.id);
-                    if (n.link) {
-                      window.location.hash = n.link.replace(/^#/, "");
-                      setOpen(false);
-                    }
-                  }}
-                  className={cn(
-                    "flex w-full items-start gap-3 border-b border-border/50 px-4 py-3 text-left transition-colors hover:bg-secondary/50",
-                    !n.read && "bg-primary/5",
-                  )}
+                  onClick={() => setOpen(false)}
+                  className="rounded-full p-1 text-muted-foreground hover:bg-secondary hover:text-foreground sm:hidden"
+                  aria-label="Tutup notifikasi"
                 >
-                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary">
-                    {n.type === "follow" && <UserRound className="size-3.5" aria-hidden />}
-                    {n.type === "message" && <HandHeart className="size-3.5" aria-hidden />}
-                    {n.type === "donation" && <Crown className="size-3.5" aria-hidden />}
-                    {n.type === "verification" && <ShieldCheck className="size-3.5" aria-hidden />}
-                    {n.type === "marketplace_low_stock" && <Package className="size-3.5 text-amber-600" aria-hidden />}
-                    {(n.type === "job_application" || n.type === "job_application_status" || n.type === "job_interview") && <BriefcaseBusiness className="size-3.5" aria-hidden />}
-                    {(n.type === "marketplace_order" || n.type === "marketplace_order_update") && <ShoppingBag className="size-3.5" aria-hidden />}
-                    {n.type === "media_like" && <Heart className="size-3.5" aria-hidden />}
-                    {n.type === "media_comment" && <MessageSquare className="size-3.5" aria-hidden />}
-                    {n.type === "listing_updated" && <PackageCheck className="size-3.5" aria-hidden />}
-                    {n.type === "listing_archived" && <Archive className="size-3.5" aria-hidden />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm">
-                      {n.actorName && <span className="font-semibold">{n.actorName} </span>}
-                      <span className="text-muted-foreground">{n.message}</span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {new Date(n.createdAt).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  </div>
-                  {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
+                  <X className="size-4" />
                 </button>
-              ))
-            )}
+              </div>
+            </div>
+            <div className="max-h-[65vh] overflow-y-auto sm:max-h-80">
+              {items.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  {t("nav.noNotifications")}
+                </div>
+              ) : (
+                items.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      if (!n.read) void markOneRead(n.id);
+                      if (n.link) {
+                        window.location.hash = n.link.replace(/^#/, "");
+                        setOpen(false);
+                      }
+                    }}
+                    className={cn(
+                      "flex w-full items-start gap-3 border-b border-border/50 px-4 py-3 text-left transition-colors hover:bg-secondary/50",
+                      !n.read && "bg-primary/5",
+                    )}
+                  >
+                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary">
+                      {n.type === "follow" && <UserRound className="size-3.5" aria-hidden />}
+                      {n.type === "message" && <HandHeart className="size-3.5" aria-hidden />}
+                      {n.type === "donation" && <Crown className="size-3.5" aria-hidden />}
+                      {n.type === "verification" && <ShieldCheck className="size-3.5" aria-hidden />}
+                      {n.type === "marketplace_low_stock" && <Package className="size-3.5 text-amber-600" aria-hidden />}
+                      {(n.type === "job_application" || n.type === "job_application_status" || n.type === "job_interview") && <BriefcaseBusiness className="size-3.5" aria-hidden />}
+                      {(n.type === "marketplace_order" || n.type === "marketplace_order_update") && <ShoppingBag className="size-3.5" aria-hidden />}
+                      {n.type === "media_like" && <Heart className="size-3.5" aria-hidden />}
+                      {n.type === "media_comment" && <MessageSquare className="size-3.5" aria-hidden />}
+                      {n.type === "listing_updated" && <PackageCheck className="size-3.5" aria-hidden />}
+                      {n.type === "listing_archived" && <Archive className="size-3.5" aria-hidden />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm">
+                        {n.actorName && <span className="font-semibold">{n.actorName} </span>}
+                        <span className="text-muted-foreground">{n.message}</span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {new Date(n.createdAt).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                    {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
+                  </button>
+                ))
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

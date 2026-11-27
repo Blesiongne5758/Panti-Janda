@@ -70,6 +70,7 @@ export default function JobsPage({ section = "browse", jobId }: { section?: "bro
   const [interviewEnd, setInterviewEnd] = useState("");
   const [interviewLocation, setInterviewLocation] = useState("");
   const [interviewNote, setInterviewNote] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "jobs" | "placement">("all");
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -110,7 +111,15 @@ export default function JobsPage({ section = "browse", jobId }: { section?: "bro
     return () => { active = false; };
   }, [account, section, selectedJobId]);
 
-  const visibleJobs = useMemo(() => jobId ? jobs.filter((job) => job.id === jobId) : jobs, [jobId, jobs]);
+  const visibleJobs = useMemo(() => {
+    let list = jobId ? jobs.filter((job) => job.id === jobId) : jobs;
+    if (typeFilter === "jobs") {
+      list = list.filter((job) => job.jobType !== "penempatan");
+    } else if (typeFilter === "placement") {
+      list = list.filter((job) => job.jobType === "penempatan");
+    }
+    return list;
+  }, [jobId, jobs, typeFilter]);
 
   async function createJob(event: React.FormEvent) {
     event.preventDefault();
@@ -175,22 +184,23 @@ export default function JobsPage({ section = "browse", jobId }: { section?: "bro
     finally { setBusy(false); }
   }
 
-  const heading = section === "create" ? "Buat lowongan" : section === "mine" ? "Lowongan saya" : section === "applications" ? "Lamaran kerja" : section === "interviews" ? "Jadwal wawancara" : "Lowongan kerja";
+  const heading = section === "create" ? "Buat lowongan / penempatan" : section === "mine" ? "Lowongan & penempatan saya" : section === "applications" ? "Lamaran kerja" : section === "interviews" ? "Jadwal wawancara" : "Lowongan & Penempatan Kerja";
   const selectedJob = myJobs.find((job) => job.id === selectedJobId);
   const requiresAccount = section === "mine" || section === "applications" || section === "interviews";
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-3 py-6 sm:px-4 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><BriefcaseBusiness className="size-7 text-primary" aria-hidden /><div><h1 className="font-display text-2xl font-semibold sm:text-3xl">{heading}</h1><p className="text-sm text-muted-foreground">Temukan peluang kerja atau hubungkan kandidat dengan pekerjaan yang sesuai.</p></div></div>
+        <div className="flex items-center gap-3"><BriefcaseBusiness className="size-7 text-primary" aria-hidden /><div><h1 className="font-display text-2xl font-semibold sm:text-3xl">{heading}</h1><p className="text-sm text-muted-foreground">Temukan peluang lowongan kerja, bursa penempatan kerja, dan penyaluran kemitraan bagi anggota komunitas.</p></div></div>
         <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}><RefreshCw className="mr-2 size-4" />Muat ulang</Button>
       </div>
-      <nav className="flex flex-wrap gap-2" aria-label="Navigasi lowongan">
-        <Button size="sm" variant={section === "browse" ? "default" : "outline"} onClick={() => navigate("/lowongan")}>Jelajahi</Button>
+      <nav className="flex flex-wrap gap-2" aria-label="Navigasi lowongan dan penempatan">
+        <Button size="sm" variant={section === "browse" ? "default" : "outline"} onClick={() => navigate("/lowongan")}>Jelajahi Lowongan & Penempatan</Button>
         {account ? <>
           <Button size="sm" variant={section === "mine" ? "default" : "outline"} onClick={() => navigate("/lowongan/saya")}>Lowongan saya</Button>
           <Button size="sm" variant={section === "applications" ? "default" : "outline"} onClick={() => navigate("/lowongan/lamaran")}>Lamaran</Button>
           <Button size="sm" variant={section === "interviews" ? "default" : "outline"} onClick={() => navigate("/lowongan/wawancara")}>Wawancara</Button>
+          <Button size="sm" variant={section === "create" ? "default" : "outline"} onClick={() => navigate("/lowongan/baru")}>+ Buat Lowongan</Button>
         </> : null}
       </nav>
 
@@ -200,11 +210,11 @@ export default function JobsPage({ section = "browse", jobId }: { section?: "bro
       </CardContent></Card> : null}
       {error ? <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
       {section === "create" ? (
-        <Card><CardHeader><CardTitle>Informasi pekerjaan</CardTitle><CardDescription>Lowongan yang dipublikasikan dapat dilihat oleh pencari kerja lain.</CardDescription></CardHeader><CardContent>
+        <Card><CardHeader><CardTitle>Informasi pekerjaan atau penempatan kerja</CardTitle><CardDescription>Lowongan atau program penempatan yang dipublikasikan dapat dilihat oleh pencari kerja komunitas.</CardDescription></CardHeader><CardContent>
           {!account ? <p className="text-sm text-muted-foreground">Masuk untuk membuat lowongan.</p> : <form onSubmit={(event) => void createJob(event)} className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2"><Label htmlFor="job-title">Jabatan</Label><Input id="job-title" required minLength={3} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-            <div className="space-y-2"><Label htmlFor="job-company">Perusahaan</Label><Input id="job-company" required minLength={2} maxLength={120} value={company} onChange={(event) => setCompany(event.target.value)} /></div>
-            <div className="space-y-2"><Label htmlFor="job-type">Jenis pekerjaan</Label><select id="job-type" value={jobType} onChange={(event) => setJobType(event.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="full_time">Penuh waktu</option><option value="part_time">Paruh waktu</option><option value="freelance">Lepas</option><option value="magang">Magang</option><option value="remote">Remote</option></select></div>
+            <div className="space-y-2"><Label htmlFor="job-title">Jabatan / Posisi</Label><Input id="job-title" required minLength={3} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="job-company">Perusahaan / Mitra Penyalur</Label><Input id="job-company" required minLength={2} maxLength={120} value={company} onChange={(event) => setCompany(event.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="job-type">Jenis pekerjaan / Jalur</Label><select id="job-type" value={jobType} onChange={(event) => setJobType(event.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="full_time">Penuh waktu</option><option value="part_time">Paruh waktu</option><option value="freelance">Lepas</option><option value="magang">Magang</option><option value="penempatan">Penempatan Kerja</option><option value="remote">Remote</option></select></div>
             <div className="flex items-center gap-2 pt-7"><input id="job-remote" type="checkbox" checked={remote} onChange={(event) => setRemote(event.target.checked)} /><Label htmlFor="job-remote">Bisa dikerjakan remote</Label></div>
             <div className="space-y-2"><Label htmlFor="job-location">Lokasi (opsional)</Label><Input id="job-location" maxLength={200} value={location} onChange={(event) => setLocation(event.target.value)} /></div>
             <div className="grid grid-cols-2 gap-3"><div className="space-y-2"><Label htmlFor="salary-min">Gaji minimum</Label><Input id="salary-min" type="number" min="0" value={salaryMin} onChange={(event) => setSalaryMin(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="salary-max">Gaji maksimum</Label><Input id="salary-max" type="number" min="0" value={salaryMax} onChange={(event) => setSalaryMax(event.target.value)} /></div></div>
@@ -216,8 +226,31 @@ export default function JobsPage({ section = "browse", jobId }: { section?: "bro
       ) : null}
 
       {section === "browse" ? <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2 pb-1">
+          <Button
+            size="sm"
+            variant={typeFilter === "all" ? "default" : "outline"}
+            onClick={() => setTypeFilter("all")}
+          >
+            Semua
+          </Button>
+          <Button
+            size="sm"
+            variant={typeFilter === "jobs" ? "default" : "outline"}
+            onClick={() => setTypeFilter("jobs")}
+          >
+            Lowongan Kerja
+          </Button>
+          <Button
+            size="sm"
+            variant={typeFilter === "placement" ? "default" : "outline"}
+            onClick={() => setTypeFilter("placement")}
+          >
+            Penempatan Kerja
+          </Button>
+        </div>
         {loading ? <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin" /></div> : visibleJobs.length ? visibleJobs.map((job) => <Card key={job.id}><CardContent className="p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold">{job.title}</h2><p className="text-sm text-muted-foreground">{job.company} · {job.jobType.replaceAll("_", " ")}</p></div><div className="flex gap-2">{job.remote ? <Badge variant="outline">Remote</Badge> : null}<Badge variant="secondary">{salary(job)}</Badge></div></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold">{job.title}</h2><p className="text-sm text-muted-foreground">{job.company} · {job.jobType === "penempatan" ? "Penempatan Kerja" : job.jobType.replaceAll("_", " ")}</p></div><div className="flex gap-2">{job.jobType === "penempatan" ? <Badge variant="default">Penempatan Kerja</Badge> : null}{job.remote ? <Badge variant="outline">Remote</Badge> : null}<Badge variant="secondary">{salary(job)}</Badge></div></div>
           <p className="mt-3 whitespace-pre-line text-sm">{job.description}</p>
           {job.location ? <p className="mt-2 text-xs text-muted-foreground">Lokasi: {job.location}</p> : null}
           {job.requirements ? <p className="mt-2 text-sm text-muted-foreground">Kualifikasi: {job.requirements}</p> : null}
