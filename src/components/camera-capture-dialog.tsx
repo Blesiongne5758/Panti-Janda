@@ -35,7 +35,7 @@ export function CameraCaptureDialog({
   onOpenChange,
   allowedModes = "both",
   onCapture,
-  maxVideoSeconds = 6,
+  maxVideoSeconds = 300,
 }: CameraCaptureDialogProps) {
   const [activeTab, setActiveTab] = useState<"photo" | "video">(
     allowedModes === "video-only" ? "video" : "photo",
@@ -405,7 +405,7 @@ export function CameraCaptureDialog({
                 }`}
                 onClick={() => setActiveTab("video")}
               >
-                Video ({maxVideoSeconds}d)
+                Video
               </button>
             </div>
           )}

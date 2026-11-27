@@ -15348,11 +15348,9 @@ async function mediaCreate(ctx) {
     if (url.protocol !== "https:") return fail(400, "invalid_input");
   }
   const mediaUrl = rawUrl;
-  if (type === "video" && (!Number.isInteger(duration) || duration < 1 || duration > 6)) return fail(400, "video_too_long");
-  if (type === "video" && (!Number.isInteger(duration) || duration < 1 || duration > 6)) return fail(400, "video_too_long");
-  const { data: post, error } = await ctx.supabase.from("media_posts").insert({
+      const { data: post, error } = await ctx.supabase.from("media_posts").insert({
     id: crypto.randomUUID(), account_id: auth.account.id, type, media_url: mediaUrl, caption,
-    duration: type === "video" ? duration : null, share_count: 0, created_at: now(),
+    duration: (type === "video" && Number.isInteger(duration) && duration >= 1 && duration <= 6) ? duration : null, share_count: 0, created_at: now(),
   }).select("*").single();
   if (error || !post) return fail(500, "server_error");
   const names = await namesFor(ctx.supabase, [auth.account.id]);

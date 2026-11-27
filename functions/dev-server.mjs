@@ -626,12 +626,6 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify(response));
             return;
           }
-          if (type === "video" && duration && duration > 6) {
-            response = { ok: false, error: "video_too_long" };
-            res.writeHead(400, { "Content-Type": "application/json" });
-            res.end(JSON.stringify(response));
-            return;
-          }
           const newPost = {
             id: `media_${Date.now()}`,
             account_id: account.id,

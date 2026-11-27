@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { Heart, MessageCircle, Share2, Trash2, Clock, User, Upload, X, Loader2, LogIn, Camera, Maximize2 } from "lucide-react";
 import type { CapturedMedia } from "@/components/camera-capture-dialog";
 import { compressImage } from "@/lib/image-compress";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,66 @@ import { TIER_META } from "@/lib/constants";
 import type { MediaPost, WidowRole } from "@/lib/types";
 import { toast } from "sonner";
 import { usePresignedUpload } from "@/hooks/use-presigned-upload";
+
+function FeedMediaPhoto({
+  src,
+  alt,
+  isFirst,
+  onClick,
+}: {
+  src: string;
+  alt: string;
+  isFirst: boolean;
+  onClick: () => void;
+}) {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <div className="relative min-h-48 w-full overflow-hidden rounded-lg bg-muted flex items-center justify-center">
+      {!loaded && (
+        <div className="absolute inset-0 flex items-center justify-center bg-muted/70 animate-pulse">
+          <div className="size-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+        </div>
+      )}
+      <img
+        src={src}
+        alt={alt}
+        className={cn(
+          "block h-auto max-h-[640px] w-full cursor-zoom-in rounded-lg object-contain transition-opacity duration-300 group-hover:scale-[1.01]",
+          loaded ? "opacity-100" : "opacity-0"
+        )}
+        width={640}
+        height={480}
+        loading={isFirst ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={isFirst ? "high" : "low"}
+        onLoad={() => setLoaded(true)}
+        onClick={onClick}
+      />
+    </div>
+  );
+}
+
+function FeedMediaVideo({
+  src,
+  onClick,
+}: {
+  src: string;
+  onClick: () => void;
+}) {
+  return (
+    <video
+      src={src}
+      controls
+      playsInline
+      preload="none"
+      className="aspect-video w-full cursor-zoom-in rounded-lg bg-black object-contain"
+      onClick={onClick}
+    >
+      Video tidak didukung
+    </video>
+  );
+}
 
 const CameraCaptureDialog = lazy(() =>
   import("@/components/camera-capture-dialog").then((module) => ({ default: module.CameraCaptureDialog }))
@@ -44,11 +105,13 @@ export function FeedPage() {
   const [cameraDialogOpen, setCameraDialogOpen] = useState(false);
   const [previewPost, setPreviewPost] = useState<MediaPost | null>(null);
   const [compressingMedia, setCompressingMedia] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(6);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [uploadForm, setUploadForm] = useState({
     type: "photo" as "photo" | "video",
     mediaUrl: "",
     caption: "",
-    duration: 6,
+    duration: undefined as number | undefined,
   });
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -89,6 +152,21 @@ export function FeedPage() {
     if (auth.ready && sessionStorage.getItem("feed-camera") === "1") openCamera();
     return () => window.removeEventListener("feed:camera", handleCameraRequest);
   }, [auth.ready, auth.account, navigate]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => (prev < posts.length ? Math.min(prev + 6, posts.length) : prev));
+        }
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [posts.length]);
 
   async function loadFeed() {
     try {
@@ -175,7 +253,7 @@ export function FeedPage() {
     setUploadForm((prev) => ({
       ...prev,
       type: media.type,
-      duration: media.duration ?? 6,
+      duration: media.duration,
     }));
     setUploadDialogOpen(true);
   };
@@ -231,13 +309,13 @@ export function FeedPage() {
         if (dur > 0) {
           setUploadForm((prev) => ({
             ...prev,
-            duration: Math.min(6, Math.max(1, dur)),
+            duration: dur,
           }));
         }
       };
       tempVideo.src = previewUrl;
     } else {
-      setUploadForm((prev) => ({ ...prev, type: "photo" }));
+      setUploadForm((prev) => ({ ...prev, type: "photo", duration: undefined }));
     }
   }
 
@@ -277,8 +355,9 @@ export function FeedPage() {
         try { sessionStorage.setItem("pj_feed_cache", JSON.stringify(updated)); } catch {}
         return updated;
       });
+      setVisibleCount((prev) => prev + 1);
       setUploadDialogOpen(false);
-      setUploadForm({ type: "photo", mediaUrl: "", caption: "", duration: 6 });
+      setUploadForm({ type: "photo", mediaUrl: "", caption: "", duration: undefined });
       if (filePreview) URL.revokeObjectURL(filePreview);
       setFilePreview(null);
       selectedFileRef.current = null;
@@ -392,7 +471,7 @@ export function FeedPage() {
                         onClick={() => setCameraDialogOpen(true)}
                       >
                         <Camera className="size-3.5" />
-                        <span>Buka Kamera ({uploadForm.type === "photo" ? "Foto" : "Maks 6d Video"})</span>
+                        <span>Buka Kamera ({uploadForm.type === "photo" ? "Foto" : "Video"})</span>
                       </Button>
                     </div>
 
@@ -422,7 +501,7 @@ export function FeedPage() {
                             onClick={() => setCameraDialogOpen(true)}
                           >
                             <Camera className="size-4 text-primary" />
-                            <span>Kamera Langsung ({uploadForm.type === "photo" ? "Foto" : "Rekam 6d"})</span>
+                            <span>Kamera Langsung ({uploadForm.type === "photo" ? "Foto" : "Rekam Video"})</span>
                           </Button>
                           <Button
                             type="button"
@@ -460,23 +539,6 @@ export function FeedPage() {
                       rows={3}
                     />
                   </div>
-
-                  {uploadForm.type === "video" && (
-                    <div>
-                      <label className="mb-2 block text-sm font-medium">
-                        Durasi Video (detik, maks 6)
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={6}
-                        value={uploadForm.duration}
-                        onChange={(e) =>
-                          setUploadForm({ ...uploadForm, duration: parseInt(e.target.value) || 6 })
-                        }
-                      />
-                    </div>
-                  )}
 
                   <Button onClick={handleUpload} className="w-full" disabled={uploading || compressingMedia}>
                     {(uploading || compressingMedia) && <Loader2 className="mr-2 size-4 animate-spin" />}
@@ -517,7 +579,7 @@ export function FeedPage() {
             </CardContent>
           </Card>
         ) : (
-          posts.map((post, index) => {
+          posts.slice(0, visibleCount).map((post, index) => {
             const isLiked = auth.account ? post.likes.includes(auth.account.id) : false;
             const isOwner = auth.account ? post.accountId === auth.account.id : false;
 
@@ -561,28 +623,17 @@ export function FeedPage() {
                 <CardContent className="space-y-4">
                   <div className="group relative overflow-hidden rounded-lg bg-muted">
                     {post.type === "photo" ? (
-                      <img
+                      <FeedMediaPhoto
                         src={post.mediaUrl}
-                        alt={post.caption || "Photo"}
-                        className="block h-auto min-h-48 w-full cursor-zoom-in rounded-lg object-contain transition-transform duration-200 group-hover:scale-[1.01]"
-                        width={640}
-                        height={480}
-                        loading={index === 0 ? "eager" : "lazy"}
-                        decoding="async"
-                        fetchPriority={index === 0 ? "high" : "low"}
+                        alt={post.caption || "Foto"}
+                        isFirst={index === 0}
                         onClick={() => setPreviewPost(post)}
                       />
                     ) : (
-                      <video
+                      <FeedMediaVideo
                         src={post.mediaUrl}
-                        controls
-                        playsInline
-                        preload="none"
-                        className="aspect-video w-full cursor-zoom-in rounded-lg bg-black object-contain"
                         onClick={() => setPreviewPost(post)}
-                      >
-                        Video tidak didukung
-                      </video>
+                      />
                     )}
                     <button
                       type="button"
@@ -680,6 +731,20 @@ export function FeedPage() {
             );
           })
         )}
+
+        {visibleCount < posts.length && (
+          <div ref={sentinelRef} className="flex justify-center py-6">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setVisibleCount((prev) => Math.min(prev + 6, posts.length))}
+              className="gap-2 text-xs"
+            >
+              <Loader2 className="size-3.5 animate-spin" />
+              Tampilkan lebih banyak ({posts.length - visibleCount} konten tersisa)
+            </Button>
+          </div>
+        )}
       </div>
       {cameraDialogOpen && (
         <Suspense fallback={null}>
@@ -687,7 +752,7 @@ export function FeedPage() {
             open={cameraDialogOpen}
             onOpenChange={setCameraDialogOpen}
             allowedModes="both"
-            maxVideoSeconds={6}
+            maxVideoSeconds={300}
             onCapture={handleCameraCapture}
           />
         </Suspense>
