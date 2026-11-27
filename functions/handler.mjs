@@ -1,4 +1,4 @@
-// Panti Janda — business handler for the Sites "app" Function.
+﻿// Panti Janda — business handler for the Sites "app" Function.
 // Every data path goes through this router; the browser never talks to the database directly.
 
 const enc = new TextEncoder();
@@ -221,6 +221,18 @@ async function sha256Hex(value) {
 async function sha1Hex(value) {
   const digest = await crypto.subtle.digest("SHA-1", enc.encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmacSha256(key, data) {
+  const enc2 = new TextEncoder();
+  const keyData = typeof key === "string" ? enc2.encode(key) : key;
+  const msgData = typeof data === "string" ? enc2.encode(data) : data;
+  const cryptoKey = await crypto.subtle.importKey("raw", keyData, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
+  return new Uint8Array(sig);
+}
+async function hmacSha256Hex(key, data) {
+  const bytes = await hmacSha256(key, data);
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function pbkdf2(password, salt, iterations) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -13749,16 +13761,16 @@ const APP_SETTINGS = {
   },
   storage: {
     enabled: true,
-    provider: "cloudinary",
+    provider: "minio",
     s3: {
-      region: "ap-southeast-1",
-      endpoint: "",
-      accessKeyId: "",
-      secretAccessKey: "",
-      publicBucket: "panti-janda-public",
-      privateBucket: "panti-janda-private",
-      cdnUrl: "",
-      maxFileSizeMB: 10,
+      region: "us-east-1",
+      endpoint: "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech",
+      accessKeyId: "pj_webapp",
+      secretAccessKey: "pjWbSecret2026_x87a9b2c",
+      publicBucket: "pj-public",
+      privateBucket: "pj-private",
+      cdnUrl: "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech/pj-public",
+      maxFileSizeMB: 25,
       allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm", "application/pdf"],
     },
     cloudinary: {
@@ -15458,6 +15470,82 @@ async function storagePresignedUpload(ctx) {
         public_id: publicId,
         upload_preset: uploadPreset,
       },
+    });
+  }
+
+  // MinIO provider (S3-compatible, self-hosted VPS)
+  if (storage.provider === "minio") {
+    const minioEndpoint = ctx.env("MINIO_ENDPOINT") || storage.s3?.endpoint || "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech";
+    const accessKey = ctx.env("MINIO_ACCESS_KEY") || storage.s3?.accessKeyId || "pj_webapp";
+    const secretKey = ctx.env("MINIO_SECRET_KEY") || storage.s3?.secretAccessKey || "pjWbSecret2026_x87a9b2c";
+    const publicBucket = ctx.env("MINIO_PUBLIC_BUCKET") || storage.s3?.publicBucket || "pj-public";
+    const privateBucket = ctx.env("MINIO_PRIVATE_BUCKET") || storage.s3?.privateBucket || "pj-private";
+    const cdnUrl = ctx.env("MINIO_CDN_URL") || storage.s3?.cdnUrl || "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech/pj-public";
+    const region = ctx.env("MINIO_REGION") || storage.s3?.region || "us-east-1";
+    const bucket = bucketType === "public" ? publicBucket : privateBucket;
+    const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const key = `${auth.account.id}/${Date.now()}_${cleanName}`;
+
+    // Generate AWS Signature V4 presigned PUT URL
+    const expiry = storage.security?.presignedUrlExpirySeconds || 300;
+    const now = new Date();
+    const dateStr = now.toISOString().replace(/[:\-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+    const dateShort = dateStr.slice(0, 8);
+    const endpoint = minioEndpoint.replace(/\/$/, "");
+    const host = new URL(endpoint).host;
+    const canonicalUri = `/${bucket}/${key}`;
+    const credential = `${accessKey}/${dateShort}/${region}/s3/aws4_request`;
+    const queryParams = [
+      "X-Amz-Algorithm=AWS4-HMAC-SHA256",
+      "X-Amz-Credential=" + encodeURIComponent(credential),
+      "X-Amz-Date=" + dateStr,
+      "X-Amz-Expires=" + expiry,
+      "X-Amz-SignedHeaders=content-type%3Bhost",
+    ].join("&");
+
+    const canonicalRequest = [
+      "PUT",
+      canonicalUri,
+      queryParams,
+      `content-type:${mimeType}`,
+      `host:${host}`,
+      "",
+      "content-type;host",
+      "UNSIGNED-PAYLOAD"
+    ].join("\n");
+
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      dateStr,
+      `${dateShort}/${region}/s3/aws4_request`,
+      await sha256Hex(canonicalRequest)
+    ].join("\n");
+
+    const signingKey = await hmacSha256(
+      await hmacSha256(
+        await hmacSha256(
+          await hmacSha256("AWS4" + secretKey, dateShort),
+          region
+        ),
+        "s3"
+      ),
+      "aws4_request"
+    );
+
+    const signature = await hmacSha256Hex(signingKey, stringToSign);
+    const presignedUrl = `${endpoint}${canonicalUri}?${queryParams}&X-Amz-Signature=${signature}`;
+    const publicUrl = bucketType === "public"
+      ? (cdnUrl ? `${cdnUrl}/${key}` : `${endpoint}/${bucket}/${key}`)
+      : null;
+
+    return ok({
+      provider: "minio",
+      presignedUrl,
+      publicUrl,
+      key,
+      bucket,
+      method: "PUT",
+      headers: { "Content-Type": mimeType }
     });
   }
 
