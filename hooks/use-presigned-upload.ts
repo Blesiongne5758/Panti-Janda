@@ -18,10 +18,11 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
 function resolveMimeType(file: File): string {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   const inferred = MIME_BY_EXTENSION[extension];
-  if (!file.type || file.type === "application/octet-stream") {
-    return inferred ?? file.type ?? "application/octet-stream";
+  let raw = file.type;
+  if (!raw || raw === "application/octet-stream") {
+    raw = inferred ?? raw ?? "application/octet-stream";
   }
-  return file.type;
+  return raw.split(";")[0].trim().toLowerCase();
 }
 
 export interface PresignedUploadResult {
@@ -191,7 +192,11 @@ export function usePresignedUpload() {
               });
             }
 
-            if (!response.ok) throw new Error(`Unggah berkas gagal (${response.status}).`);
+            if (!response.ok) {
+              const errBody = await response.text().catch(() => "");
+              const match = errBody.match(/<Message>(.*?)<\/Message>/);
+              throw new Error(match ? match[1] : `Unggah berkas gagal (${response.status}).`);
+            }
             const responseData = await response.json().catch(() => null) as Record<string, unknown> | null;
             const responseUrl = typeof responseData?.secure_url === "string"
               ? responseData.secure_url

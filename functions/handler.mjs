@@ -15417,8 +15417,9 @@ async function storagePresignedUpload(ctx) {
   const auth = await actor(ctx, 1);
   if (auth.error) return auth.error;
   const { fileName, mimeType, fileSize, bucketType } = ctx.body ?? {};
+  const cleanMime = typeof mimeType === "string" ? mimeType.split(";")[0].trim().toLowerCase() : "";
   if (!fileName || typeof fileName !== "string") return fail(400, "missing_file_name");
-  if (!mimeType || typeof mimeType !== "string") return fail(400, "missing_mime_type");
+  if (!cleanMime) return fail(400, "missing_mime_type");
   if (!fileSize || typeof fileSize !== "number" || fileSize <= 0) return fail(400, "invalid_file_size");
   if (!bucketType || !["public", "private"].includes(bucketType)) return fail(400, "invalid_bucket_type");
 
@@ -15429,7 +15430,7 @@ async function storagePresignedUpload(ctx) {
   if (fileSize > maxBytes) return fail(400, "file_too_large", { maxBytes });
 
   const allowedTypes = storage.s3?.allowedMimeTypes || [];
-  if (allowedTypes.length > 0 && !allowedTypes.includes(mimeType)) {
+  if (allowedTypes.length > 0 && !allowedTypes.includes(cleanMime)) {
     return fail(400, "invalid_mime_type", { allowed: allowedTypes });
   }
 
@@ -15588,7 +15589,8 @@ async function storagePresignedDownload(ctx) {
 
 async function storageValidateFile(ctx) {
   const { mimeType, fileSize, magicBytes } = ctx.body ?? {};
-  if (!mimeType || typeof mimeType !== "string") return fail(400, "missing_mime_type");
+  const cleanMime = typeof mimeType === "string" ? mimeType.split(";")[0].trim().toLowerCase() : "";
+  if (!cleanMime) return fail(400, "missing_mime_type");
   if (!fileSize || typeof fileSize !== "number" || fileSize <= 0) return fail(400, "invalid_file_size");
 
   const storage = APP_SETTINGS.storage;
@@ -15596,12 +15598,12 @@ async function storageValidateFile(ctx) {
   if (fileSize > maxBytes) return fail(400, "file_too_large", { maxBytes });
 
   const allowedTypes = storage.s3.allowedMimeTypes || [];
-  if (allowedTypes.length > 0 && !allowedTypes.includes(mimeType)) {
+  if (allowedTypes.length > 0 && !allowedTypes.includes(cleanMime)) {
     return fail(400, "invalid_mime_type", { allowed: allowedTypes });
   }
 
   if (magicBytes && typeof magicBytes === "string") {
-    const valid = validateMagicBytes(mimeType, magicBytes);
+    const valid = validateMagicBytes(cleanMime, magicBytes);
     if (!valid) return fail(400, "invalid_file_content");
   }
 

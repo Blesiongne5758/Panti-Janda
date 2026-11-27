@@ -256,7 +256,8 @@ export function CameraCaptureDialog({
     };
 
     recorder.onstop = () => {
-      const mime = recorder.mimeType || "video/webm";
+      const rawMime = recorder.mimeType || "video/webm";
+      const mime = rawMime.split(";")[0].trim().toLowerCase();
       const blob = new Blob(recordedChunksRef.current, { type: mime });
       const durationSec = Math.min(
         maxVideoSeconds,
