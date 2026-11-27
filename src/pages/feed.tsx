@@ -347,7 +347,7 @@ export function FeedPage() {
         type: uploadForm.type,
         mediaUrl,
         caption: uploadForm.caption || null,
-        duration: uploadForm.type === "video" ? uploadForm.duration : null,
+        duration: uploadForm.type === "video" ? (uploadForm.duration || 6) : null,
       });
 
       setPosts((prev) => {
@@ -680,10 +680,9 @@ export function FeedPage() {
                       {post.shares}
                     </Button>
 
-                    {post.type === "video" && post.duration && (
-                      <div className="ml-auto flex items-center gap-1 text-sm text-muted-foreground">
-                        <Clock className="h-3 w-3" />
-                        {post.duration}s
+                    {post.type === "video" && (
+                      <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-normal">Video</Badge>
                       </div>
                     )}
                   </div>
