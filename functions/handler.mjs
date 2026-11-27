@@ -15473,7 +15473,7 @@ async function storagePresignedUpload(ctx) {
     });
   }
 
-  // MinIO provider (S3-compatible, self-hosted VPS)
+    // MinIO provider (S3-compatible, self-hosted VPS with S3 PostPolicy)
   if (storage.provider === "minio") {
     const minioEndpoint = ctx.env("MINIO_ENDPOINT") || storage.s3?.endpoint || "https://9000-agrbvwdbsiz5z62zxxvox3idhy.instabox.tech";
     const accessKey = ctx.env("MINIO_ACCESS_KEY") || storage.s3?.accessKeyId || "pj_webapp";
@@ -15486,54 +15486,34 @@ async function storagePresignedUpload(ctx) {
     const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
     const key = `${auth.account.id}/${Date.now()}_${cleanName}`;
 
-    // Generate AWS Signature V4 presigned PUT URL
-    const expiry = storage.security?.presignedUrlExpirySeconds || 300;
+    const expirySeconds = storage.security?.presignedUrlExpirySeconds || 300;
     const now = new Date();
-    const dateStr = now.toISOString().replace(/[:\-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+    const dateStr = now.toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
     const dateShort = dateStr.slice(0, 8);
-    const endpoint = minioEndpoint.replace(/\/$/, "");
-    const host = new URL(endpoint).host;
-    const canonicalUri = `/${bucket}/${key}`;
+    const expiration = new Date(Date.now() + expirySeconds * 1000).toISOString();
     const credential = `${accessKey}/${dateShort}/${region}/s3/aws4_request`;
-    const queryParams = [
-      "X-Amz-Algorithm=AWS4-HMAC-SHA256",
-      "X-Amz-Credential=" + encodeURIComponent(credential),
-      "X-Amz-Date=" + dateStr,
-      "X-Amz-Expires=" + expiry,
-      "X-Amz-SignedHeaders=content-type%3Bhost",
-    ].join("&");
 
-    const canonicalRequest = [
-      "PUT",
-      canonicalUri,
-      queryParams,
-      `content-type:${mimeType}`,
-      `host:${host}`,
-      "",
-      "content-type;host",
-      "UNSIGNED-PAYLOAD"
-    ].join("\n");
+    const policyObj = {
+      expiration,
+      conditions: [
+        ["eq", "$bucket", bucket],
+        ["eq", "$key", key],
+        ["eq", "$x-amz-date", dateStr],
+        ["eq", "$x-amz-algorithm", "AWS4-HMAC-SHA256"],
+        ["eq", "$x-amz-credential", credential],
+      ],
+    };
 
-    const stringToSign = [
-      "AWS4-HMAC-SHA256",
-      dateStr,
-      `${dateShort}/${region}/s3/aws4_request`,
-      await sha256Hex(canonicalRequest)
-    ].join("\n");
+    const policyBase64 = b64(enc.encode(JSON.stringify(policyObj)));
 
-    const signingKey = await hmacSha256(
-      await hmacSha256(
-        await hmacSha256(
-          await hmacSha256("AWS4" + secretKey, dateShort),
-          region
-        ),
-        "s3"
-      ),
-      "aws4_request"
-    );
+    const kDate = await hmacSha256("AWS4" + secretKey, dateShort);
+    const kRegion = await hmacSha256(kDate, region);
+    const kService = await hmacSha256(kRegion, "s3");
+    const signingKey = await hmacSha256(kService, "aws4_request");
+    const signature = await hmacSha256Hex(signingKey, policyBase64);
 
-    const signature = await hmacSha256Hex(signingKey, stringToSign);
-    const presignedUrl = `${endpoint}${canonicalUri}?${queryParams}&X-Amz-Signature=${signature}`;
+    const endpoint = minioEndpoint.replace(/\/$/, "");
+    const presignedUrl = `${endpoint}/${bucket}`;
     const publicUrl = bucketType === "public"
       ? (cdnUrl ? `${cdnUrl}/${key}` : `${endpoint}/${bucket}/${key}`)
       : null;
@@ -15544,8 +15524,17 @@ async function storagePresignedUpload(ctx) {
       publicUrl,
       key,
       bucket,
-      method: "PUT",
-      headers: { "Content-Type": mimeType }
+      method: "POST",
+      headers: {},
+      fields: {
+        bucket,
+        key,
+        "x-amz-algorithm": "AWS4-HMAC-SHA256",
+        "x-amz-credential": credential,
+        "x-amz-date": dateStr,
+        policy: policyBase64,
+        "x-amz-signature": signature,
+      },
     });
   }
 

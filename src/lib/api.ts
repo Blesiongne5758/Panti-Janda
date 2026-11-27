@@ -185,6 +185,9 @@ export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     return MESSAGES[error.code] ?? error.message ?? GENERIC_MESSAGE;
   }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
   return GENERIC_MESSAGE;
 }
 
