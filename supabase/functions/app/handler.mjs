@@ -15278,7 +15278,8 @@ async function paymentQrisSettings(ctx) {
 
 async function mediaRead(ctx, accountId = null) {
   const auth = await actor(ctx, 0);
-  let query = ctx.supabase.from("media_posts").select("*").order("created_at", { ascending: false }).limit(200);
+  const limit = Math.min(Math.max(Number(ctx.body?.limit) || 30, 1), 100);
+  let query = ctx.supabase.from("media_posts").select("*").order("created_at", { ascending: false }).limit(limit);
   if (accountId) query = query.eq("account_id", accountId);
   const { data: rows, error } = await query;
   if (error) return fail(500, "server_error");
@@ -15611,22 +15612,26 @@ async function storageValidateFile(ctx) {
 }
 
 function validateMagicBytes(mimeType, magicBytes) {
+  const bytes = String(magicBytes || "").toLowerCase().replace(/\s/g, "");
+  if (!bytes) return true;
+  if (mimeType === "video/mp4") {
+    return bytes.includes("66747970") || bytes.startsWith("000000") || bytes.length < 8;
+  }
+  if (mimeType === "video/quicktime") {
+    return bytes.includes("66747970") || bytes.includes("6d6f6f76") || bytes.startsWith("000000") || bytes.length < 8;
+  }
+  if (mimeType === "video/webm") {
+    return bytes.startsWith("1a45dfa3") || bytes.includes("webm") || bytes.length < 8;
+  }
   const signatures = {
     "image/jpeg": ["ffd8ff"],
     "image/png": ["89504e47"],
     "image/webp": ["52494646"],
     "image/gif": ["47494638"],
-    "video/mp4": ["0000001c", "00000020", "66747970"],
-    "video/webm": ["1a45dfa3"],
-    "video/quicktime": ["66747970", "00000014", "00000020"],
     "application/pdf": ["25504446"],
   };
   const expected = signatures[mimeType];
   if (!expected) return true;
-  const bytes = magicBytes.toLowerCase().replace(/\s/g, "");
-  if (mimeType === "video/mp4" || mimeType === "video/quicktime") {
-    return expected.some((sig) => bytes.startsWith(sig)) || bytes.includes("66747970");
-  }
   return expected.some((sig) => bytes.startsWith(sig));
 }
 

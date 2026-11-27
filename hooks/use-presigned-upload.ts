@@ -2,6 +2,16 @@ import { useState, useCallback } from "react";
 import { api, chatStorageApi } from "@/lib/api";
 
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  m4v: "video/mp4",
+  mkv: "video/webm",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
   pdf: "application/pdf",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -215,18 +225,19 @@ export function usePresignedUpload() {
         }
 
         if (!publicUrl) {
-          if (!validation.mime.startsWith("image/")) {
-            throw uploadFailure ?? new Error("Dokumen belum terunggah. Periksa koneksi dan coba lagi.");
+          // Fallback to DataURL for media <= 8MB (photos & short videos) if cloud storage returns transient error
+          if (file.size <= 8 * 1024 * 1024 && (validation.mime.startsWith("image/") || validation.mime.startsWith("video/"))) {
+            onProgress?.(60);
+            publicUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("Gagal membaca berkas media."));
+              reader.readAsDataURL(file);
+            });
+            finalResult.publicUrl = publicUrl;
+          } else {
+            throw uploadFailure ?? new Error("Berkas belum terunggah. Periksa koneksi dan coba lagi.");
           }
-          // Keep the legacy small-image fallback; never put documents in message JSON as data URLs.
-          onProgress?.(60);
-          publicUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () => reject(new Error("Gagal membaca berkas gambar."));
-            reader.readAsDataURL(file);
-          });
-          finalResult.publicUrl = publicUrl;
         }
 
         onProgress?.(100);

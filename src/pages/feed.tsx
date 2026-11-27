@@ -23,8 +23,21 @@ const CameraCaptureDialog = lazy(() =>
 export function FeedPage() {
   const auth = useAuth();
   const { navigate } = useRoute();
-  const [posts, setPosts] = useState<MediaPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState<MediaPost[]>(() => {
+    try {
+      const cached = sessionStorage.getItem("pj_feed_cache");
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [loading, setLoading] = useState(() => {
+    try {
+      return !sessionStorage.getItem("pj_feed_cache");
+    } catch {
+      return true;
+    }
+  });
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [showComments, setShowComments] = useState<Record<string, boolean>>({});
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
@@ -79,8 +92,11 @@ export function FeedPage() {
 
   async function loadFeed() {
     try {
-      const data = await api<{ items: MediaPost[] }>("media.feed", {});
+      const data = await api<{ items: MediaPost[] }>("media.feed", { limit: 30 });
       setPosts(data.items);
+      try {
+        sessionStorage.setItem("pj_feed_cache", JSON.stringify(data.items));
+      } catch {}
     } catch (error) {
       console.error("Failed to load feed:", error);
     } finally {
@@ -256,7 +272,11 @@ export function FeedPage() {
         duration: uploadForm.type === "video" ? uploadForm.duration : null,
       });
 
-      setPosts((prev) => [data.post, ...prev]);
+      setPosts((prev) => {
+        const updated = [data.post, ...prev];
+        try { sessionStorage.setItem("pj_feed_cache", JSON.stringify(updated)); } catch {}
+        return updated;
+      });
       setUploadDialogOpen(false);
       setUploadForm({ type: "photo", mediaUrl: "", caption: "", duration: 6 });
       if (filePreview) URL.revokeObjectURL(filePreview);
@@ -557,7 +577,7 @@ export function FeedPage() {
                         src={post.mediaUrl}
                         controls
                         playsInline
-                        preload="metadata"
+                        preload="none"
                         className="aspect-video w-full cursor-zoom-in rounded-lg bg-black object-contain"
                         onClick={() => setPreviewPost(post)}
                       >
